@@ -1,0 +1,27 @@
+# Dependencias
+node_modules/
+
+# Build
+.next/
+dist/
+.nest/
+
+# Variables de entorno (SECRETS - nunca subir)
+vetxo/.env.local
+vetxo-api/.env
+
+# macOS
+.DS_Store
+
+# Uploads (fotos, logos de usuarios)
+vetxo-api/uploads/
+
+# Backups
+*.zip
+
+# Logs
+*.log
+
+# IDE
+.vscode/
+.idea/

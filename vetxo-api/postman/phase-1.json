@@ -1,0 +1,363 @@
+{
+  "info": {
+    "name": "Vetxo API - Fase 1 (Multi-Tenant + Planes)",
+    "description": "## Setup\n1. Crea un Environment en Postman con variable `baseUrl = http://localhost:3001/api`\n2. Corre en orden:\n   - Login → el script guarda `accessToken` automáticamente\n   - Listar planes → guarda `planProId` / `planEnterpriseId`\n   - Listar clínicas (SUPER_ADMIN) → guarda IDs de clínicas\n\n>Todos los IDs son UUID v4. Las requests usan variables de colección, no IDs hardcodeados.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3001/api", "type": "string" },
+    { "key": "accessToken", "value": "", "type": "string" },
+    { "key": "refreshToken", "value": "", "type": "string" },
+    { "key": "planProId", "value": "", "type": "string" },
+    { "key": "planFreeId", "value": "", "type": "string" },
+    { "key": "planEnterpriseId", "value": "", "type": "string" },
+    { "key": "clinicaCentroId", "value": "", "type": "string" },
+    { "key": "clinicaPetcareId", "value": "", "type": "string" },
+    { "key": "clinicaAdminId", "value": "", "type": "string" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "🔓 Auth",
+      "item": [
+        {
+          "name": "Register (crear clínica + admin)",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "const json = pm.response.json();",
+                "const d = json.data || json;",
+                "if (d.accessToken) {",
+                "  pm.collectionVariables.set('accessToken', d.accessToken);",
+                "  pm.collectionVariables.set('refreshToken', d.refreshToken);",
+                "}"
+              ],
+              "type": "text/javascript"
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Carlos\",\n  \"apellido\": \"Mendoza\",\n  \"email\": \"carlos@vetxo.com\",\n  \"clinica\": \"Vetxo Centro\",\n  \"password\": \"password123\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/register", "host": ["{{baseUrl}}"], "path": ["auth", "register"] }
+          },
+          "response": []
+        },
+        {
+          "name": "Login (ADMIN - Vetxo Centro)",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "const json = pm.response.json();",
+                "const d = json.data || json;",
+                "if (d.accessToken) {",
+                "  pm.collectionVariables.set('accessToken', d.accessToken);",
+                "  pm.collectionVariables.set('refreshToken', d.refreshToken);",
+                "}"
+              ],
+              "type": "text/javascript"
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"carlos@vetxo.com\",\n  \"password\": \"password123\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          },
+          "response": []
+        },
+        {
+          "name": "Login (SUPER_ADMIN)",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "const json = pm.response.json();",
+                "const d = json.data || json;",
+                "if (d.accessToken) {",
+                "  pm.collectionVariables.set('accessToken', d.accessToken);",
+                "  pm.collectionVariables.set('refreshToken', d.refreshToken);",
+                "}"
+              ],
+              "type": "text/javascript"
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"super@vetxo.com\",\n  \"password\": \"password123\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          },
+          "response": []
+        },
+        {
+          "name": "Login (ADMIN - PetCare Free)",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "const json = pm.response.json();",
+                "const d = json.data || json;",
+                "if (d.accessToken) {",
+                "  pm.collectionVariables.set('accessToken', d.accessToken);",
+                "  pm.collectionVariables.set('refreshToken', d.refreshToken);",
+                "}"
+              ],
+              "type": "text/javascript"
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"maria@petcare.com\",\n  \"password\": \"password123\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          },
+          "response": []
+        },
+        {
+          "name": "Refresh Token",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/refresh", "host": ["{{baseUrl}}"], "path": ["auth", "refresh"] }
+          },
+          "response": []
+        },
+        {
+          "name": "Forgot Password",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"carlos@vetxo.com\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/forgot-password", "host": ["{{baseUrl}}"], "path": ["auth", "forgot-password"] }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/auth/profile", "host": ["{{baseUrl}}"], "path": ["auth", "profile"] }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "🔓 Plans",
+      "description": "Planes de suscripción. GET son públicos. POST/PATCH/DELETE requieren SUPER_ADMIN.\n\n> Corre 'Listar todos' primero para que los scripts capturen los UUIDs de los planes.",
+      "item": [
+        {
+          "name": "Listar todos los planes",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "const json = pm.response.json();",
+                "const data = json.data || json;",
+                "if (Array.isArray(data)) {",
+                "  data.forEach(p => {",
+                "    if (p.nombre === 'Pro') pm.collectionVariables.set('planProId', p.id);",
+                "    if (p.nombre === 'Free') pm.collectionVariables.set('planFreeId', p.id);",
+                "    if (p.nombre === 'Enterprise') pm.collectionVariables.set('planEnterpriseId', p.id);",
+                "  });",
+                "}"
+              ],
+              "type": "text/javascript"
+            }
+          }],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/plans", "host": ["{{baseUrl}}"], "path": ["plans"] }
+          },
+          "response": []
+        },
+        {
+          "name": "Obtener plan por ID (Pro)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/plans/{{planProId}}", "host": ["{{baseUrl}}"], "path": ["plans", "{{planProId}}"] }
+          },
+          "response": []
+        },
+        {
+          "name": "🔐 Crear plan (SUPER_ADMIN)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Starter\",\n  \"descripcion\": \"Plan básico para clínicas pequeñas\",\n  \"maxPacientes\": 30,\n  \"maxUsuarios\": 3,\n  \"features\": {\n    \"pacientes\": true, \"citas\": true,\n    \"historiales\": true, \"medicamentos\": true,\n    \"tratamientos\": false, \"prescripciones\": false,\n    \"exportPdf\": false\n  },\n  \"precioMensual\": 19,\n  \"precioAnual\": 190\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/plans", "host": ["{{baseUrl}}"], "path": ["plans"] }
+          },
+          "response": []
+        },
+        {
+          "name": "🔐 Actualizar plan (SUPER_ADMIN)",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"precioMensual\": 39,\n  \"maxPacientes\": 200\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/plans/{{planProId}}", "host": ["{{baseUrl}}"], "path": ["plans", "{{planProId}}"] }
+          },
+          "response": []
+        },
+        {
+          "name": "🔐 Eliminar plan (SUPER_ADMIN) — soft delete",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/plans/{{planProId}}", "host": ["{{baseUrl}}"], "path": ["plans", "{{planProId}}"] }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "🔒 Subscription (mi clínica)",
+      "description": "Información de suscripción. Requiere JWT de la clínica dueña de los datos.",
+      "item": [
+        {
+          "name": "Plan actual de mi clínica",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/subscription/current", "host": ["{{baseUrl}}"], "path": ["subscription", "current"] }
+          },
+          "response": []
+        },
+        {
+          "name": "Uso vs límites del plan",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/subscription/usage", "host": ["{{baseUrl}}"], "path": ["subscription", "usage"] }
+          },
+          "response": []
+        },
+        {
+          "name": "Upgrade / cambiar plan",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"planId\": \"{{planEnterpriseId}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/subscription/upgrade", "host": ["{{baseUrl}}"], "path": ["subscription", "upgrade"] }
+          },
+          "response": []
+        },
+        {
+          "name": "Cancelar suscripción",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/subscription/cancel", "host": ["{{baseUrl}}"], "path": ["subscription", "cancel"] }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "🔐 Admin (SUPER_ADMIN only)",
+      "description": "Panel de admin de la plataforma. Solo usuarios SUPER_ADMIN.\n\n> Corre 'Listar clínicas' para capturar los UUIDs.",
+      "item": [
+        {
+          "name": "Listar todas las clínicas",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "const json = pm.response.json();",
+                "const data = json.data || json;",
+                "if (Array.isArray(data)) {",
+                "  data.forEach(c => {",
+                "    if (c.nombre === 'Vetxo Centro') pm.collectionVariables.set('clinicaCentroId', c.id);",
+                "    if (c.nombre === 'PetCare Lima') pm.collectionVariables.set('clinicaPetcareId', c.id);",
+                "    if (c.nombre === 'Vetxo Platform') pm.collectionVariables.set('clinicaAdminId', c.id);",
+                "  });",
+                "}"
+              ],
+              "type": "text/javascript"
+            }
+          }],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/admin/clinicas", "host": ["{{baseUrl}}"], "path": ["admin", "clinicas"] }
+          },
+          "response": []
+        },
+        {
+          "name": "Detalle de clínica + conteos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/admin/clinicas/{{clinicaCentroId}}", "host": ["{{baseUrl}}"], "path": ["admin", "clinicas", "{{clinicaCentroId}}"] }
+          },
+          "response": []
+        },
+        {
+          "name": "Forzar cambio de plan en clínica",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"planId\": \"{{planEnterpriseId}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/admin/clinicas/{{clinicaPetcareId}}/plan", "host": ["{{baseUrl}}"], "path": ["admin", "clinicas", "{{clinicaPetcareId}}", "plan"] }
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

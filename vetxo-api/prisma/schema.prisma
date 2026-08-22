@@ -1,0 +1,626 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Rol {
+  OWNER
+  ADMIN
+  VETERINARIO
+}
+
+enum TipoVisita {
+  VACUNACION
+  DESPARASITACION
+  REVISION
+  CONTROL
+  CIRUGIA
+  OTRO
+}
+
+enum TipoInmunizacion {
+  VACUNA
+  DESPARASITACION
+}
+
+enum EstadoHospitalizacion {
+  activa
+  dada_de_alta
+  trasladada
+}
+
+enum KardexTipo {
+  medicamento
+  procedimiento
+  observacion
+  constante_vital
+}
+
+model Plan {
+  id            String   @id @default(uuid())
+  nombre        String   @unique
+  descripcion   String?
+  maxPacientes  Int?
+  maxUsuarios   Int?
+  maxStorageMb  Int?
+  features      Json
+  precioMensual Float    @default(0)
+  precioAnual   Float    @default(0)
+  activo        Boolean  @default(true)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  clinicas Clinica[]
+
+  @@map("planes")
+}
+
+model Clinica {
+  id                    String            @id @default(uuid())
+  nombre                String
+  slug                  String?           @unique
+  planId                String?           @map("plan_id")
+  planStatus            String            @default("active")
+  billingPeriod         String            @default("monthly")
+  stripeCustomerId      String?           @map("stripe_customer_id")
+  stripeSubscriptionId  String?           @map("stripe_subscription_id")
+  nextBillingAt         DateTime?         @map("next_billing_at")
+  paymentMethod         String?           @map("payment_method")
+  paypalOrderId         String?           @map("paypal_order_id")
+
+  createdAt             DateTime          @default(now()) @map("created_at")
+
+  plan          Plan?             @relation(fields: [planId], references: [id])
+  configuracion Configuracion?
+  usuarios      Usuario[]
+  pacientes     Paciente[]
+  citas         Cita[]
+  historiales   Historial[]
+  medicamentos  Medicamento[]
+  recordatorios Recordatorio[]
+  notificaciones Notificacion[]
+  auditLogs      AuditLog[]
+  dietas         Dieta[]
+  serviciosPeluqueria ServicioPeluqueria[]
+  citasPeluqueria      CitaPeluqueria[]
+  hospitalizaciones Hospitalizacion[]
+  inmunizaciones    Inmunizacion[]
+  sedes            Sede[]
+
+  @@map("clinicas")
+}
+
+model Sede {
+  id        String   @id @default(uuid())
+  clinicaId String   @map("clinica_id")
+  nombre    String
+  direccion String?
+  telefono  String?
+  horario   Json?
+  activo    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  clinica   Clinica @relation(fields: [clinicaId], references: [id])
+  usuarios  UsuarioSede[]
+  citas      Cita[]
+  historiales Historial[]
+  hospitalizaciones Hospitalizacion[]
+  dietas     Dieta[]
+  serviciosPeluqueria ServicioPeluqueria[]
+  citasPeluqueria CitaPeluqueria[]
+  inmunizaciones Inmunizacion[]
+  recordatorios Recordatorio[]
+  notificaciones Notificacion[]
+  auditLogs  AuditLog[]
+  stockSedes StockSede[]
+  movimientosOrigen MovimientoStock[]  @relation("MovimientoOrigen")
+  movimientosDestino MovimientoStock[] @relation("MovimientoDestino")
+
+  @@unique([clinicaId, nombre])
+  @@map("sedes")
+}
+
+model Usuario {
+  id           String   @id @default(uuid())
+  clinicaId    String?  @map("clinica_id")
+  nombre       String
+  apellido     String?
+  email        String   @unique
+  password     String?
+  rol          Rol      @default(VETERINARIO)
+  telefono     String?
+  colegiatura  String?
+  avatar       String?
+  googleId     String?  @unique @map("google_id")
+  provider     String   @default("local")
+  activo       Boolean  @default(true)
+  ultimoAcceso DateTime?
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  clinica        Clinica?        @relation(fields: [clinicaId], references: [id])
+  sedes          UsuarioSede[]
+  citas          Cita[]
+  visitas        Visita[]
+  prescripciones Prescripcion[]
+  refreshTokens  RefreshToken[]
+  hospitalizaciones Hospitalizacion[]
+  movimientosStock MovimientoStock[]
+
+  @@map("usuarios")
+}
+
+model UsuarioSede {
+  id        String   @id @default(uuid())
+  usuarioId String   @map("usuario_id")
+  sedeId    String   @map("sede_id")
+  rol       String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  sede    Sede    @relation(fields: [sedeId], references: [id], onDelete: Cascade)
+
+  @@unique([usuarioId, sedeId])
+  @@map("usuario_sedes")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  tokenHash String   @map("token_hash")
+  usuarioId String   @map("usuario_id")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  revokedAt DateTime? @map("revoked_at")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@unique([tokenHash])
+  @@index([usuarioId])
+  @@map("refresh_tokens")
+}
+
+model Paciente {
+  id              String   @id @default(uuid())
+  clinicaId       String   @map("clinica_id")
+  nombre          String
+  especie         String
+  raza            String
+  sexo            String
+  fechaNacimiento String?
+  peso            Float?
+  color           String?
+  esterilizado    Boolean  @default(false)
+  dueno           String
+  identificacion  String?
+  telefono        String?
+  email           String?
+  direccion       String?
+  foto            String?
+  activo          Boolean  @default(true)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  clinica      Clinica       @relation(fields: [clinicaId], references: [id])
+  citas        Cita[]
+  historiales  Historial[]
+  recordatorios Recordatorio[]
+  dietas             Dieta[]
+  citasPeluqueria     CitaPeluqueria[]
+  hospitalizaciones  Hospitalizacion[]
+  inmunizaciones     Inmunizacion[]
+
+  @@map("pacientes")
+}
+
+model Cita {
+  id              String   @id @default(uuid())
+  clinicaId       String   @map("clinica_id")
+  sedeId          String?  @map("sede_id")
+  pacienteId      String   @map("paciente_id")
+  pacienteNombre  String   @map("paciente_nombre")
+  dueno           String
+  fecha           DateTime
+  hora            String
+  motivo          String
+  estado          String   @default("pendiente")
+  notas           String?
+  veterinarioId   String?  @map("veterinario_id")
+  activo          Boolean  @default(true)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  clinica    Clinica  @relation(fields: [clinicaId], references: [id])
+  sede       Sede?    @relation(fields: [sedeId], references: [id])
+  paciente   Paciente @relation(fields: [pacienteId], references: [id], onDelete: Cascade)
+  veterinario Usuario? @relation(fields: [veterinarioId], references: [id], onDelete: SetNull)
+
+  @@unique([sedeId, fecha, hora])
+  @@map("citas")
+}
+
+model Historial {
+  id              String   @id @default(uuid())
+  clinicaId       String   @map("clinica_id")
+  sedeId          String?  @map("sede_id")
+  pacienteId      String   @map("paciente_id")
+  pacienteNombre  String   @map("paciente_nombre")
+  especie         String
+  raza            String
+  activo          Boolean  @default(true)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  clinica       Clinica        @relation(fields: [clinicaId], references: [id])
+  sede          Sede?          @relation(fields: [sedeId], references: [id])
+  paciente      Paciente       @relation(fields: [pacienteId], references: [id], onDelete: Cascade)
+  visitas       Visita[]
+  tratamientos  Tratamiento[]
+  prescripciones Prescripcion[]
+  hospitalizaciones Hospitalizacion[]
+  inmunizaciones    Inmunizacion[]
+
+  @@map("historiales")
+}
+
+model Visita {
+  id                String     @id @default(uuid())
+  historialId       String     @map("historial_id")
+  tipo              TipoVisita @default(OTRO)
+  fecha             DateTime
+  motivo            String
+  diagnostico       String?
+  precio            Float?
+  notas             String?
+  veterinarioNombre String     @map("veterinario_nombre")
+  veterinarioId     String?    @map("veterinario_id")
+  peso              Float?
+  hallazgos         String?
+  createdAt         DateTime   @default(now()) @map("created_at")
+
+  historial    Historial      @relation(fields: [historialId], references: [id], onDelete: Cascade)
+  veterinario  Usuario?       @relation(fields: [veterinarioId], references: [id], onDelete: SetNull)
+  tratamientos Tratamiento[]
+  prescripciones Prescripcion[]
+  recordatorios Recordatorio[]
+  inmunizaciones Inmunizacion[]
+
+  @@map("visitas")
+}
+
+model Recordatorio {
+  id              String   @id @default(uuid())
+  clinicaId       String   @map("clinica_id")
+  sedeId          String?  @map("sede_id")
+  pacienteId      String   @map("paciente_id")
+  visitaId        String?  @map("visita_id")
+  tipo            String
+  titulo          String
+  fechaProgramada DateTime @map("fecha_programada")
+  fechaCumplida   DateTime? @map("fecha_cumplida")
+  estado          String   @default("pendiente")
+  notificado      Boolean  @default(false)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  clinica Clinica  @relation(fields: [clinicaId], references: [id])
+  sede    Sede?    @relation(fields: [sedeId], references: [id])
+  paciente Paciente @relation(fields: [pacienteId], references: [id])
+  visita  Visita?  @relation(fields: [visitaId], references: [id])
+
+  @@map("recordatorios")
+}
+
+model Notificacion {
+  id        String   @id @default(uuid())
+  clinicaId String   @map("clinica_id")
+  sedeId    String?  @map("sede_id")
+  tipo      String
+  titulo    String
+  mensaje   String?
+  link      String?
+  leida     Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  clinica Clinica @relation(fields: [clinicaId], references: [id])
+  sede    Sede?   @relation(fields: [sedeId], references: [id])
+
+  @@map("notificaciones")
+}
+
+model Tratamiento {
+  id                String   @id @default(uuid())
+  historialId       String   @map("historial_id")
+  visitaId          String?  @map("visita_id")
+  medicamentoId     String?  @map("medicamento_id")
+  medicamentoNombre String   @map("medicamento_nombre")
+  dosis             String
+  frecuencia        String
+  duracion          String
+  via               String?
+  notas             String?
+  inicio            String
+  fin               String?
+  estado            String   @default("activo")
+
+  historial   Historial    @relation(fields: [historialId], references: [id], onDelete: Cascade)
+  visita      Visita?      @relation(fields: [visitaId], references: [id], onDelete: SetNull)
+  medicamento Medicamento? @relation(fields: [medicamentoId], references: [id], onDelete: SetNull)
+
+  @@map("tratamientos")
+}
+
+model Prescripcion {
+  id                String   @id @default(uuid())
+  historialId       String   @map("historial_id")
+  visitaId          String?  @map("visita_id")
+  pacienteNombre    String   @map("paciente_nombre")
+  dueno             String
+  especie           String
+  raza              String
+  fecha             DateTime
+  medicamentos      Json
+  indicaciones      String?
+  veterinarioNombre String   @map("veterinario_nombre")
+  veterinarioId     String?  @map("veterinario_id")
+  vigencia          String?
+
+  historial   Historial @relation(fields: [historialId], references: [id], onDelete: Cascade)
+  visita      Visita?   @relation(fields: [visitaId], references: [id], onDelete: SetNull)
+  veterinario Usuario?  @relation(fields: [veterinarioId], references: [id], onDelete: SetNull)
+
+  @@map("prescripciones")
+}
+
+model Hospitalizacion {
+  id            String                   @id @default(uuid())
+  clinicaId     String                   @map("clinica_id")
+  sedeId        String?                  @map("sede_id")
+  pacienteId    String                   @map("paciente_id")
+  historialId   String?                  @map("historial_id")
+  veterinarioId String?                  @map("veterinario_id")
+  ingreso       DateTime
+  egreso        DateTime?
+  motivo        String
+  diagnostico   String?
+  estado        EstadoHospitalizacion    @default(activa)
+  jaula         String?
+  notas         String?
+  createdAt     DateTime                 @default(now()) @map("created_at")
+
+  clinica    Clinica       @relation(fields: [clinicaId], references: [id])
+  sede       Sede?         @relation(fields: [sedeId], references: [id])
+  paciente   Paciente      @relation(fields: [pacienteId], references: [id])
+  historial  Historial?    @relation(fields: [historialId], references: [id])
+  veterinario Usuario?     @relation(fields: [veterinarioId], references: [id])
+  kardex     KardexItem[]
+
+  @@index([clinicaId, estado])
+  @@index([pacienteId])
+  @@map("hospitalizaciones")
+}
+
+model KardexItem {
+  id                String       @id @default(uuid())
+  hospitalizacionId String       @map("hospitalizacion_id")
+  tipo              KardexTipo
+  descripcion       String
+  dosis             String?
+  via               String?
+  frecuencia        String?
+  administradoPor   String?
+  constanteVital    Json?
+  aplicadoEn        DateTime
+  observaciones     String?
+  programadoPara    DateTime?
+  completado        Boolean      @default(false)
+  skipped           Boolean      @default(false)
+  createdAt         DateTime     @default(now()) @map("created_at")
+
+  hospitalizacion Hospitalizacion @relation(fields: [hospitalizacionId], references: [id], onDelete: Cascade)
+
+  @@index([hospitalizacionId, aplicadoEn])
+  @@index([hospitalizacionId, programadoPara])
+  @@map("kardex_items")
+}
+
+model Medicamento {
+  id           String   @id @default(uuid())
+  clinicaId    String   @map("clinica_id")
+  nombre       String
+  laboratorio  String
+  stock        Int
+  stockMinimo  Int      @map("stock_minimo")
+  precio       Float
+  expiracion   String?
+  descripcion  String?
+  presentacion String
+  activo       Boolean  @default(true)
+
+  clinica      Clinica       @relation(fields: [clinicaId], references: [id])
+  sedes        StockSede[]
+  movimientos  MovimientoStock[]
+  tratamientos Tratamiento[]
+
+  @@map("medicamentos")
+}
+
+model StockSede {
+  id            String   @id @default(uuid())
+  medicamentoId String   @map("medicamento_id")
+  sedeId        String   @map("sede_id")
+  cantidad      Int      @default(0)
+  stockMinimo   Int      @default(5) @map("stock_minimo")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  medicamento Medicamento @relation(fields: [medicamentoId], references: [id], onDelete: Cascade)
+  sede        Sede        @relation(fields: [sedeId], references: [id], onDelete: Cascade)
+
+  @@unique([medicamentoId, sedeId])
+  @@map("stock_sedes")
+}
+
+model MovimientoStock {
+  id              String   @id @default(uuid())
+  medicamentoId   String   @map("medicamento_id")
+  sedeOrigenId    String   @map("sede_origen_id")
+  sedeDestinoId   String   @map("sede_destino_id")
+  cantidad        Int
+  motivo          String?
+  usuarioId       String?  @map("usuario_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  medicamento Medicamento @relation(fields: [medicamentoId], references: [id])
+  sedeOrigen  Sede        @relation("MovimientoOrigen", fields: [sedeOrigenId], references: [id])
+  sedeDestino Sede        @relation("MovimientoDestino", fields: [sedeDestinoId], references: [id])
+  usuario     Usuario?    @relation(fields: [usuarioId], references: [id])
+
+  @@index([medicamentoId])
+  @@index([sedeOrigenId])
+  @@index([sedeDestinoId])
+  @@map("movimientos_stock")
+}
+
+model Inmunizacion {
+  id                String             @id @default(uuid())
+  clinicaId         String             @map("clinica_id")
+  sedeId            String?            @map("sede_id")
+  pacienteId        String             @map("paciente_id")
+  visitaId          String?            @map("visita_id")
+  historialId       String?            @map("historial_id")
+  tipo              TipoInmunizacion
+  producto          String
+  fechaAplicacion   DateTime           @map("fecha_aplicacion")
+  dosis             String?
+  lote              String?
+  fabricante        String?
+  veterinarioNombre String             @map("veterinario_nombre")
+  proximaDosis      DateTime?          @map("proxima_dosis")
+  notas             String?
+  createdAt         DateTime           @default(now()) @map("created_at")
+
+  clinica   Clinica    @relation(fields: [clinicaId], references: [id])
+  sede      Sede?      @relation(fields: [sedeId], references: [id])
+  paciente  Paciente   @relation(fields: [pacienteId], references: [id])
+  visita    Visita?    @relation(fields: [visitaId], references: [id])
+  historial Historial? @relation(fields: [historialId], references: [id])
+
+  @@index([pacienteId, fechaAplicacion])
+  @@index([clinicaId, proximaDosis])
+  @@map("inmunizaciones")
+}
+
+model Dieta {
+  id                String    @id @default(uuid())
+  clinicaId         String    @map("clinica_id")
+  sedeId            String?   @map("sede_id")
+  pacienteId        String?   @map("paciente_id")
+  nombre            String
+  tipo              String
+  pesoActual        Float?    @map("peso_actual")
+  pesoIdeal         Float?    @map("peso_ideal")
+  caloriasDiarias   Float?    @map("calorias_diarias")
+  proteinasG        Float?    @map("proteinas_g")
+  grasasG           Float?    @map("grasas_g")
+  carbohidratosG    Float?    @map("carbohidratos_g")
+  frecuencia        String?
+  alimentoRecomendado String? @map("alimento_recomendado")
+  notas             String?
+  fechaInicio       DateTime  @default(now()) @map("fecha_inicio")
+  fechaFin          DateTime? @map("fecha_fin")
+  fechaProximaEvaluacion DateTime? @map("fecha_proxima_evaluacion")
+  esPlantilla       Boolean   @default(false) @map("es_plantilla")
+  activo            Boolean   @default(true)
+  createdAt         DateTime  @default(now()) @map("created_at")
+
+  clinica  Clinica   @relation(fields: [clinicaId], references: [id])
+  sede     Sede?     @relation(fields: [sedeId], references: [id])
+  paciente Paciente? @relation(fields: [pacienteId], references: [id])
+
+  @@index([clinicaId, pacienteId])
+  @@map("dietas")
+}
+
+model ServicioPeluqueria {
+  id             String   @id @default(uuid())
+  clinicaId      String   @map("clinica_id")
+  sedeId         String?  @map("sede_id")
+  nombre         String
+  descripcion    String?
+  duracionMinutos Int?    @map("duracion_minutos")
+  precioBase     Float    @default(0) @map("precio_base")
+  precios        Json?
+  activo         Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at")
+
+  clinica     Clinica           @relation(fields: [clinicaId], references: [id])
+  sede        Sede?             @relation(fields: [sedeId], references: [id])
+  citas       CitaPeluqueria[]
+
+  @@map("servicios_peluqueria")
+}
+
+model CitaPeluqueria {
+  id         String   @id @default(uuid())
+  clinicaId  String   @map("clinica_id")
+  sedeId     String?  @map("sede_id")
+  pacienteId String   @map("paciente_id")
+  servicioId String   @map("servicio_id")
+  fecha      String
+  hora       String
+  estado     String   @default("pendiente")
+  notas      String?
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  clinica  Clinica             @relation(fields: [clinicaId], references: [id])
+  sede     Sede?               @relation(fields: [sedeId], references: [id])
+  paciente Paciente            @relation(fields: [pacienteId], references: [id])
+  servicio ServicioPeluqueria  @relation(fields: [servicioId], references: [id])
+
+  @@index([clinicaId, pacienteId])
+  @@index([clinicaId, fecha])
+  @@map("citas_peluqueria")
+}
+
+model Configuracion {
+  id             String   @id @default(uuid())
+  clinicaId      String   @unique @map("clinica_id")
+  nombreClinica  String   @default("Vetxo Clínica Veterinaria") @map("nombre_clinica")
+  direccion      String   @default("")
+  telefono       String   @default("")
+  email          String   @default("")
+  rif            String   @default("")
+  website        String   @default("")
+  logo           String?
+  horario        Json
+  notificaciones Json
+  tema           String   @default("light")
+  pluginsActivos              String[] @default([]) @map("plugins_activos")
+  promedioTiempoPorPaciente   Int      @default(30) @map("promedio_tiempo_por_paciente")
+  recordatoriosWhatsapp       Json     @default("{}") @map("recordatorios_whatsapp")
+  booking                     Json     @default("{}")
+
+  clinica Clinica @relation(fields: [clinicaId], references: [id])
+
+  @@map("configuracion")
+}
+
+model AuditLog {
+  id             String   @id @default(uuid())
+  clinicaId      String   @map("clinica_id")
+  sedeId         String?  @map("sede_id")
+  usuarioId      String   @map("usuario_id")
+  usuarioNombre  String   @map("usuario_nombre")
+  accion         String
+  entidad        String
+  entidadId      String   @map("entidad_id")
+  entidadNombre  String?  @map("entidad_nombre")
+  detalles       Json?
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  clinica Clinica @relation(fields: [clinicaId], references: [id])
+  sede    Sede?   @relation(fields: [sedeId], references: [id])
+
+  @@index([clinicaId, createdAt])
+  @@map("audit_logs")
+}

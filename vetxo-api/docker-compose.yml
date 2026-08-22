@@ -1,0 +1,43 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: vetxo-saas-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: vetxosaas
+      POSTGRES_USER: vetxosaas
+      POSTGRES_PASSWORD: vetxosaas123
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata-saas:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vetxosaas -d vetxosaas"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: vetxo-saas-api
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://vetxosaas:vetxosaas123@db:5432/vetxosaas
+      JWT_SECRET: super-secret-jwt-key-change-in-production
+      JWT_REFRESH_SECRET: super-secret-refresh-key-change-in-production
+      JWT_EXPIRES_IN: 15m
+      JWT_REFRESH_EXPIRES_IN: 7d
+    volumes:
+      - .:/app
+      - /app/node_modules
+
+volumes:
+  pgdata-saas:
