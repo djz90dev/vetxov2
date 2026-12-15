@@ -6,7 +6,10 @@ import { useAuthStore } from "@/stores/auth-store"
 let isRefreshing = false
 
 export const apiClient = axios.create({
-  baseURL: `${process.env.NEXT_PUBLIC_API_URL}/api`,
+  // Sin fallback, `NEXT_PUBLIC_API_URL` indefinida producia baseURL "undefined/api"
+  // -> URL relativa -> el navegador pedia a localhost:3000/undefined/api/... -> 404.
+  // Mismo default que ya usan next.config.ts e image-url.ts.
+  baseURL: `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001"}/api`,
 })
 
 apiClient.interceptors.request.use((config) => {

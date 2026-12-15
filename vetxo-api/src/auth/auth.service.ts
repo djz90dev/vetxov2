@@ -321,10 +321,16 @@ export class AuthService {
     const refreshExpiresIn = process.env.JWT_REFRESH_EXPIRES_IN || ('7d' as any);
 
     const accessToken = this.jwtService.sign(payload, { expiresIn });
-    const refreshToken = this.jwtService.sign(payload, {
-      secret: this.refreshSecret,
-      expiresIn: refreshExpiresIn,
-    });
+    const refreshToken = this.jwtService.sign(
+      // `jti` hace que cada refresh token sea único. Sin él, dos sesiones abiertas
+      // dentro del mismo segundo generan un JWT idéntico -> mismo hash -> viola
+      // el índice único de `refresh_tokens.token_hash`.
+      { ...payload, jti: crypto.randomUUID() },
+      {
+        secret: this.refreshSecret,
+        expiresIn: refreshExpiresIn,
+      },
+    );
 
     const tokenHash = this.hashToken(refreshToken);
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);

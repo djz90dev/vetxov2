@@ -1,5 +1,9 @@
 generator client {
   provider = "prisma-client-js"
+  // Sin binaryTargets, `prisma generate` solo produce los binarios de la
+  // plataforma actual (darwin/arm64 al compilar en local). Dentro de la
+  // imagen de Docker (Alpine) se necesita el binario linux-musl.
+  binaryTargets = ["native", "linux-musl", "linux-musl-arm64-openssl-3.0.x"]
 }
 
 datasource db {

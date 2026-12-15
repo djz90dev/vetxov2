@@ -3,8 +3,12 @@ import { ConflictException, UnauthorizedException, BadRequestException } from '@
 import { JwtService } from '@nestjs/jwt';
 import { AuthService } from './auth.service';
 import { PrismaService } from '@/prisma/prisma.service';
+import { MailService } from '@/mail/mail.service';
 
-jest.mock('bcrypt', () => ({
+// El servicio usa `bcryptjs` (no `bcrypt`, que no esta instalado). El mock
+// original apuntaba a 'bcrypt' y hacia fallar la suite con
+// "Cannot find module 'bcrypt'".
+jest.mock('bcryptjs', () => ({
   hash: jest.fn().mockResolvedValue('hashed-pass'),
   compare: jest.fn(),
 }));
@@ -15,6 +19,8 @@ describe('AuthService', () => {
   let service: AuthService;
   let prisma: any;
   let jwtService: any;
+  let mailService: any;
+  let tx: any;
 
   const mockUser = {
     id: 'user-1',
@@ -24,8 +30,10 @@ describe('AuthService', () => {
     apellido: 'User',
     rol: 'ADMIN',
     activo: true,
+    provider: 'local',
     clinicaId: 'clinica-1',
     clinica: { nombre: 'Test Clinic', planId: 'plan-1' },
+    sedes: [],
     ultimoAcceso: null,
     telefono: '',
     avatar: '',
@@ -35,7 +43,15 @@ describe('AuthService', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
 
+    // `register` corre dentro de `prisma.$transaction(cb)`; el mock debe
+    // ejecutar el callback con un objeto `tx` que exponga los modelos usados.
+    tx = {
+      clinica: { create: jest.fn().mockResolvedValue({ id: 'clinica-1', nombre: 'Clinic' }) },
+      usuario: { create: jest.fn().mockResolvedValue(mockUser) },
+    };
+
     prisma = {
+      $transaction: jest.fn((cb: (t: any) => Promise<any>) => cb(tx)),
       usuario: {
         findUnique: jest.fn(),
         create: jest.fn(),
@@ -47,6 +63,15 @@ describe('AuthService', () => {
       clinica: {
         create: jest.fn(),
       },
+      // Requerido por `generateTokens` (create) y `refreshToken`
+      // (findUnique/update/updateMany/deleteMany).
+      refreshToken: {
+        create: jest.fn().mockResolvedValue({ id: 'rt-1' }),
+        findUnique: jest.fn(),
+        update: jest.fn().mockResolvedValue({}),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
     };
 
     jwtService = {
@@ -54,11 +79,18 @@ describe('AuthService', () => {
       verify: jest.fn(),
     };
 
+    mailService = {
+      sendResetPassword: jest.fn().mockResolvedValue(undefined),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
         { provide: PrismaService, useValue: prisma },
         { provide: JwtService, useValue: jwtService },
+        // AuthService inyecta MailService; sin este provider Nest no podia
+        // resolver la dependencia y la suite no arrancaba.
+        { provide: MailService, useValue: mailService },
       ],
     }).compile();
 
@@ -76,8 +108,6 @@ describe('AuthService', () => {
     it('should create clinic and user on valid registration', async () => {
       prisma.usuario.findUnique.mockResolvedValue(null);
       prisma.plan.findFirst.mockResolvedValue({ id: 'free-plan' });
-      prisma.clinica.create.mockResolvedValue({ id: 'clinica-1', nombre: 'Clinic' });
-      prisma.usuario.create.mockResolvedValue(mockUser);
 
       const result = await service.register({
         nombre: 'Test', apellido: 'User', email: 'test@test.com', clinica: 'Clinic', password: 'Pass123!',
@@ -85,8 +115,9 @@ describe('AuthService', () => {
 
       expect(result).toHaveProperty('user');
       expect(result).toHaveProperty('accessToken');
-      expect(prisma.clinica.create).toHaveBeenCalled();
-      expect(prisma.usuario.create).toHaveBeenCalled();
+      expect(prisma.$transaction).toHaveBeenCalled();
+      expect(tx.clinica.create).toHaveBeenCalled();
+      expect(tx.usuario.create).toHaveBeenCalled();
     });
   });
 
@@ -107,6 +138,11 @@ describe('AuthService', () => {
       await expect(service.login({ email: 'test@test.com', password: 'wrong' })).rejects.toThrow(UnauthorizedException);
     });
 
+    it('should throw for google accounts', async () => {
+      prisma.usuario.findUnique.mockResolvedValue({ ...mockUser, provider: 'google' });
+      await expect(service.login({ email: 'test@test.com', password: 'pass' })).rejects.toThrow(UnauthorizedException);
+    });
+
     it('should return tokens on valid login', async () => {
       (bcrypt.compare as jest.Mock).mockResolvedValue(true);
       prisma.usuario.findUnique.mockResolvedValue(mockUser);
@@ -123,13 +159,20 @@ describe('AuthService', () => {
     it('should return success message even if email not found', async () => {
       prisma.usuario.findUnique.mockResolvedValue(null);
       const result = await service.forgotPassword('nonexistent@test.com');
-      expect(result.message).toContain('reset link');
+      // Mensaje en espanol y generico: no revela si el email existe.
+      expect(result.message).toContain('Si el email existe');
+      expect(mailService.sendResetPassword).not.toHaveBeenCalled();
     });
 
-    it('should generate reset token for existing user', async () => {
+    it('should send reset email for existing user', async () => {
       prisma.usuario.findUnique.mockResolvedValue(mockUser);
       const result = await service.forgotPassword('test@test.com');
-      expect(result).toHaveProperty('resetToken');
+
+      expect(result.message).toContain('Si el email existe');
+      expect(mailService.sendResetPassword).toHaveBeenCalledWith('test@test.com', 'signed-token');
+      // El token NUNCA debe viajar en la respuesta HTTP (seria una fuga que
+      // permitiria restablecer la contrasena de otro usuario).
+      expect(result).not.toHaveProperty('resetToken');
     });
   });
 
@@ -161,12 +204,43 @@ describe('AuthService', () => {
       await expect(service.refreshToken('bad-token')).rejects.toThrow(UnauthorizedException);
     });
 
+    it('should throw when stored token was revoked', async () => {
+      jwtService.verify.mockReturnValue({ sub: 'user-1', email: 'test@test.com', rol: 'ADMIN', clinicaId: 'clinica-1' });
+      prisma.usuario.findUnique.mockResolvedValue(mockUser);
+      prisma.refreshToken.findUnique.mockResolvedValue({ id: 'rt-1', revokedAt: new Date() });
+
+      await expect(service.refreshToken('valid-token')).rejects.toThrow(UnauthorizedException);
+    });
+
     it('should return new tokens with valid refresh token', async () => {
       jwtService.verify.mockReturnValue({ sub: 'user-1', email: 'test@test.com', rol: 'ADMIN', clinicaId: 'clinica-1' });
       prisma.usuario.findUnique.mockResolvedValue(mockUser);
+      prisma.refreshToken.findUnique.mockResolvedValue({ id: 'rt-1', revokedAt: null });
+
       const result = await service.refreshToken('valid-token');
       expect(result).toHaveProperty('accessToken');
       expect(result).toHaveProperty('refreshToken');
+      // El token anterior debe quedar revocado (rotacion).
+      expect(prisma.refreshToken.update).toHaveBeenCalled();
+    });
+  });
+
+  describe('generateTokens', () => {
+    it('should emit unique refresh tokens (jti)', async () => {
+      // Sin `jti`, dos logins en el mismo segundo producian un JWT identico ->
+      // mismo hash -> violaba el indice unico de refresh_tokens.token_hash.
+      const payloadSeen: any[] = [];
+      jwtService.sign.mockImplementation((payload: any) => {
+        payloadSeen.push(payload);
+        return 'signed-token';
+      });
+
+      await service.generateTokens('user-1', 'test@test.com', 'ADMIN', 'clinica-1');
+      await service.generateTokens('user-1', 'test@test.com', 'ADMIN', 'clinica-1');
+
+      const refreshPayloads = payloadSeen.filter((p) => p?.jti);
+      expect(refreshPayloads).toHaveLength(2);
+      expect(refreshPayloads[0].jti).not.toEqual(refreshPayloads[1].jti);
     });
   });
 });

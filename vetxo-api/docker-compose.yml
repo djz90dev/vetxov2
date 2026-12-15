@@ -8,7 +8,9 @@ services:
       POSTGRES_USER: vetxosaas
       POSTGRES_PASSWORD: vetxosaas123
     ports:
-      - "5433:5432"
+      # Puerto del host -> puerto del contenedor.
+      # 5434 (no 5433) porque ya hay un Postgres local ocupando el 5433.
+      - "5434:5432"
     volumes:
       - pgdata-saas:/var/lib/postgresql/data
     healthcheck:
@@ -28,16 +30,28 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    env_file:
+      - .env
     environment:
       NODE_ENV: development
+      PORT: 3001
       DATABASE_URL: postgresql://vetxosaas:vetxosaas123@db:5432/vetxosaas
       JWT_SECRET: super-secret-jwt-key-change-in-production
       JWT_REFRESH_SECRET: super-secret-refresh-key-change-in-production
       JWT_EXPIRES_IN: 15m
       JWT_REFRESH_EXPIRES_IN: 7d
+      FRONTEND_URL: http://localhost:3000
+      # El contenedor usa el host "db", no localhost
+      GOOGLE_CALLBACK_URL: http://localhost:3001/api/auth/google/callback
     volumes:
-      - .:/app
-      - /app/node_modules
+      # NO montar el codigo fuente del host sobre /app.
+      # El bind mount `.:/app` traia el node_modules de macOS (engines darwin)
+      # y pisaba los engines linux-musl generados dentro de la imagen, haciendo
+      # que Prisma fallara con "Could not locate the Query Engine".
+      # Para desarrollo con hot-reload usar `pnpm run start:dev` en el host
+      # (la app ya corre en el puerto 3001 sin Docker) o un override dedicado.
+      - api-uploads:/app/uploads
 
 volumes:
   pgdata-saas:
+  api-uploads:
