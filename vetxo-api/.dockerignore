@@ -1,0 +1,38 @@
+# Dependencias: nunca copiar node_modules al contexto de build.
+# node_modules contiene symlinks de pnpm que rompen `COPY . .` en Docker.
+node_modules
+**/node_modules
+.pnpm-store
+
+# Artefactos de build
+dist
+build
+*.tsbuildinfo
+
+# Entorno
+.env
+.env.*
+!.env.example
+
+# Git / IDE
+.git
+.gitignore
+.vscode
+.idea
+.DS_Store
+
+# Tests y cobertura
+coverage
+.nyc_output
+**/*.spec.ts
+**/*.e2e-spec.ts
+test
+
+# Uploads y logs
+uploads
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Docs y artefactos no necesarios en runtime
+docs

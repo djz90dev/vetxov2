@@ -76,7 +76,8 @@ describe('Vetxo API (e2e)', () => {
         .send({ email: 'carlos@vetxo.com' })
         .expect(200);
 
-      expect(res.body.message).toContain('reset link');
+      // El mensaje es generico a proposito: no revela si el email existe.
+      expect(res.body.message).toContain('Si el email existe');
     });
   });
 
@@ -170,7 +171,10 @@ describe('Vetxo API (e2e)', () => {
           .set('Authorization', `Bearer ${accessToken}`)
           .expect(200);
 
-        expect(res.body).toHaveProperty('activo', false);
+        // `remove()` devuelve `prisma.$transaction([update, updateMany])`,
+        // es decir un array: [paciente actualizado, { count }].
+        expect(Array.isArray(res.body)).toBe(true);
+        expect(res.body[0]).toHaveProperty('activo', false);
       }
     });
   });
